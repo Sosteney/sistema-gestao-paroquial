@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="ecc.svg">
+    <title>ECC Natal - Sistema de Transferências Paroquiais</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pocketbase/0.21.1/pocketbase.umd.min.js"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-100 via-blue-50 to-indigo-100 min-h-screen text-gray-800 flex flex-col font-sans">
+
+    <header class="bg-white shadow-md w-full z-10">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+            
+            <div class="flex items-center space-x-4">
+                <img src="ecc.svg" alt="Logo ECC" class="h-12 w-auto">
+                <div>
+                    <h1 class="text-xl font-bold text-blue-800 hidden sm:block">ECC Natal</h1>
+                    <p class="text-xs text-gray-500 hidden sm:block">Gestão de Transferências</p>
+                </div>
+            </div>
+
+            <div id="menu-usuario" class="hidden relative">
+                <button onclick="toggleMenu()" class="flex items-center space-x-2 text-gray-700 hover:text-blue-600 font-medium bg-gray-50 px-3 py-2 rounded border transition">
+                    <span id="header-nome-usuario" class="max-w-[150px] truncate">Casal</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </button>
+                
+                <div id="dropdown-menu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-100 z-50 overflow-hidden">
+                    <button onclick="abrirPerfil()" class="w-full text-left block px-4 py-3 text-sm text-gray-700 hover:bg-gray-100 font-semibold">👤 Meus Dados</button>
+                    <button onclick="fazerLogout()" class="w-full text-left block px-4 py-3 text-sm text-red-600 hover:bg-red-50 border-t font-semibold">🚪 Sair (Logoff)</button>
+                </div>
+            </div>
+
+        </div>
+    </header>
+
+    <main class="flex-grow w-full max-w-6xl mx-auto p-4 flex flex-col items-center justify-center py-10">
+        
+        <div id="tela-login" class="bg-white p-8 rounded-lg shadow-lg w-full max-w-md border-t-4 border-blue-600">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">Acesso ao Portal</h2>
+                <p class="text-gray-500 text-sm mt-1">Insira suas credenciais para continuar</p>
+            </div>
+
+            <form id="form-login" onsubmit="fazerLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-bold text-gray-700">E-mail</label>
+                    <input type="email" id="login-email" class="w-full border p-2 rounded mt-1 bg-gray-50 focus:bg-white" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-700">Senha</label>
+                    <input type="password" id="login-senha" class="w-full border p-2 rounded mt-1 bg-gray-50 focus:bg-white" required>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded hover:bg-blue-700 transition shadow-md">
+                    Entrar
+                </button>
+            </form>
+            <p id="msg-login" class="mt-4 text-center font-bold text-sm"></p>
+        </div>
+
+        <div id="tela-portal" class="hidden w-full max-w-4xl space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                <div class="bg-white p-6 rounded-lg shadow-md h-fit border border-gray-100">
+                    <h3 class="text-lg font-bold mb-4 text-gray-800 border-b pb-2">Nova Solicitação</h3>
+                    <form id="form-transferencia" onsubmit="enviarRequisicao(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-bold text-gray-700">Paróquia de Destino</label>
+                            <select id="paroquia_destino" class="w-full border p-2 rounded mt-1 bg-gray-50" required>
+                                <option value="">Carregando paróquias...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-gray-700">Justificativa</label>
+                            <textarea id="justificativa" class="w-full border p-2 rounded mt-1 bg-gray-50" rows="3" required></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-gray-700">Documento Anexo</label>
+                            <input type="file" id="documentos" class="w-full border p-2 rounded mt-1 text-sm bg-gray-50" required>
+                        </div>
+                        <button type="submit" id="btn-enviar" class="w-full bg-green-600 text-white font-bold py-3 rounded mt-2 hover:bg-green-700 transition shadow">
+                            Enviar Pedido
+                        </button>
+                        <p id="msg-transferencia" class="mt-2 text-center font-bold text-sm"></p>
+                    </form>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h3 class="text-lg font-bold mb-4 text-gray-800 border-b pb-2">Meus Pedidos</h3>
+                    <div id="lista-meus-pedidos" class="space-y-3 max-h-96 overflow-y-auto pr-2">
+                        </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-gray-800 text-gray-300 w-full py-6 mt-auto border-t-4 border-blue-800">
+        <div class="max-w-6xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center text-center md:text-left">
+            <div class="mb-4 md:mb-0">
+                <p class="font-bold text-white">Equipe de Casais com Cristo (ECC)</p>
+                <p class="text-sm">Arquidiocese de Natal</p>
+            </div>
+            <div class="text-sm">
+                <p>📞 Contato: (84) 99999-9999</p>
+                <p>✉️ E-mail: suporte@eccnatal.com.br</p>
+            </div>
+        </div>
+        <div class="text-center text-xs mt-6 text-gray-500">
+            &copy; 2026 Sistema de Transferências Paroquiais. Todos os direitos reservados.
+        </div>
+    </footer>
+
+    <div id="modal-perfil" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm overflow-hidden">
+            <div class="bg-blue-600 px-4 py-3 flex justify-between items-center">
+                <h3 class="text-white font-bold">Meus Dados</h3>
+                <button onclick="fecharPerfil()" class="text-white hover:text-gray-200 font-bold text-xl">&times;</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <p class="text-xs text-gray-500 font-bold uppercase">Nome do Casal</p>
+                    <p id="perfil-nome" class="text-lg font-semibold text-gray-800">-</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-500 font-bold uppercase">E-mail de Acesso</p>
+                    <p id="perfil-email" class="text-gray-800">-</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-500 font-bold uppercase">Paróquia Atual</p>
+                    <p id="perfil-paroquia" class="text-indigo-600 font-bold bg-indigo-50 inline-block px-2 py-1 rounded mt-1">-</p>
+                </div>
+            </div>
+            <div class="bg-gray-50 px-4 py-3 text-right">
+                <button onclick="fecharPerfil()" class="bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold hover:bg-gray-400">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const pb = new PocketBase('https://SEU_POCKETBASE_AQUI');
+
+        // Abre e fecha o menu dropdown do topo
+        function toggleMenu() {
+            const menu = document.getElementById('dropdown-menu');
+            menu.classList.toggle('hidden');
+        }
+
+        // Abre e fecha a janela de Perfil
+        function abrirPerfil() {
+            toggleMenu(); // Esconde o dropdown
+            document.getElementById('modal-perfil').classList.remove('hidden');
+            
+            // Preenche os dados da janela
+            document.getElementById('perfil-nome').innerText = pb.authStore.model.nome_casal;
+            document.getElementById('perfil-email').innerText = pb.authStore.model.email;
+            
+            // Puxa o nome da paroquia atual
+            if (pb.authStore.model.paroquia_atual) {
+                pb.collection('paroquias').getOne(pb.authStore.model.paroquia_atual)
+                    .then(paroquia => document.getElementById('perfil-paroquia').innerText = paroquia.nome)
+                    .catch(() => document.getElementById('perfil-paroquia').innerText = "Erro ao carregar");
+            } else {
+                document.getElementById('perfil-paroquia').innerText = "Não vinculada";
+            }
+        }
+        function fecharPerfil() { document.getElementById('modal-perfil').classList.add('hidden'); }
+
+        function verificarSessao() {
+            if (pb.authStore.isValid && pb.authStore.model) {
+                document.getElementById('tela-login').classList.add('hidden');
+                document.getElementById('tela-portal').classList.remove('hidden');
+                
+                // Mostra o Menu no Topo
+                document.getElementById('menu-usuario').classList.remove('hidden');
+                document.getElementById('header-nome-usuario').innerText = pb.authStore.model.nome_casal || "Casal";
+                
+                carregarParoquias();
+                carregarMeusPedidos(); 
+            } else {
+                document.getElementById('tela-login').classList.remove('hidden');
+                document.getElementById('tela-portal').classList.add('hidden');
+                
+                // Esconde o Menu do Topo
+                document.getElementById('menu-usuario').classList.add('hidden');
+            }
+        }
+
+        verificarSessao();
+
+        async function fazerLogin(evento) {
+            evento.preventDefault();
+            const msg = document.getElementById('msg-login');
+            msg.innerText = "Entrando..."; msg.className = "text-blue-500 mt-4 text-center font-bold text-sm";
+            try {
+                await pb.collection('users').authWithPassword(
+                    document.getElementById('login-email').value, 
+                    document.getElementById('login-senha').value
+                );
+                document.getElementById('form-login').reset();
+                msg.innerText = "";
+                verificarSessao();
+            } catch (erro) {
+                msg.innerText = "E-mail ou senha incorretos."; 
+                msg.className = "text-red-500 mt-4 text-center font-bold text-sm";
+            }
+        }
+
+        function fazerLogout() {
+            pb.authStore.clear();
+            document.getElementById('dropdown-menu').classList.add('hidden'); // Esconde menu
+            verificarSessao();
+        }
+
+        async function carregarParoquias() {
+            const select = document.getElementById('paroquia_destino');
+            try {
+                const paroquias = await pb.collection('paroquias').getFullList({ sort: 'nome' });
+                select.innerHTML = '<option value="">Selecione a paróquia...</option>';
+                paroquias.forEach(p => select.innerHTML += `<option value="${p.id}">${p.nome}</option>`);
+            } catch (e) { select.innerHTML = '<option value="">Erro ao carregar lista.</option>'; }
+        }
+
+        async function carregarMeusPedidos() {
+            const lista = document.getElementById('lista-meus-pedidos');
+            lista.innerHTML = "<p class='text-sm text-gray-500'>Carregando histórico...</p>";
+            try {
+                const meusPedidos = await pb.collection('requisicoes').getFullList({
+                    filter: `casal_id = "${pb.authStore.model.id}"`,
+                    expand: 'paroquia_destino',
+                    sort: '-created' 
+                });
+                lista.innerHTML = "";
+                if (meusPedidos.length === 0) {
+                    lista.innerHTML = "<p class='text-sm text-gray-500 italic'>Você ainda não fez nenhum pedido de transferência.</p>";
+                    return;
+                }
+                meusPedidos.forEach(pedido => {
+                    const data = new Date(pedido.created).toLocaleDateString('pt-BR');
+                    const destino = pedido.expand?.paroquia_destino?.nome || "Desconhecida";
+                    
+                    let corStatus = "text-yellow-600 bg-yellow-100 border-yellow-200";
+                    if (pedido.status === 'Aprovada') corStatus = "text-green-700 bg-green-100 border-green-200";
+                    if (pedido.status === 'Negada') corStatus = "text-red-700 bg-red-100 border-red-200";
+
+                    let caixaMensagem = "";
+                    if (pedido.mensagem_admin) {
+                        caixaMensagem = `<div class="mt-2 p-2 bg-blue-50 border-l-4 border-blue-400 text-sm text-gray-700 rounded-r"><strong>Retorno:</strong> ${pedido.mensagem_admin}</div>`;
+                    }
+
+                    lista.innerHTML += `
+                        <div class="border border-gray-200 p-4 rounded-md bg-white shadow-sm mb-3">
+                            <div class="flex justify-between items-start mb-2">
+                                <p class="font-bold text-gray-800 text-base">Para: ${destino}</p>
+                                <span class="text-xs font-bold px-2 py-1 rounded border ${corStatus}">${pedido.status}</span>
+                            </div>
+                            <p class="text-xs text-gray-500 mb-1">Solicitado em: ${data}</p>
+                            ${caixaMensagem}
+                        </div>
+                    `;
+                });
+            } catch (erro) {
+                lista.innerHTML = "<p class='text-sm text-red-500'>Erro ao carregar seu histórico.</p>";
+            }
+        }
+
+        async function enviarRequisicao(evento) {
+            evento.preventDefault();
+            const msg = document.getElementById('msg-transferencia');
+            const btn = document.getElementById('btn-enviar');
+            msg.innerText = "Enviando..."; msg.className = "text-blue-500 mt-2 text-center font-bold text-sm";
+            btn.disabled = true; btn.classList.add('opacity-50');
+
+            try {
+                const formData = new FormData();
+                formData.append('casal_id', pb.authStore.model.id); 
+                formData.append('paroquia_destino', document.getElementById('paroquia_destino').value);
+                formData.append('justificativa', document.getElementById('justificativa').value);
+                formData.append('status', 'Pendente');
+                const arquivoInput = document.getElementById('documentos');
+                if (arquivoInput.files.length > 0) formData.append('documentos', arquivoInput.files[0]);
+
+                await pb.collection('requisicoes').create(formData);
+                msg.innerText = "Pedido enviado com sucesso!"; msg.className = "text-green-600 mt-2 text-center font-bold text-sm";
+                document.getElementById('form-transferencia').reset(); 
+                carregarMeusPedidos();
+            } catch (erro) {
+                msg.innerText = "Erro ao enviar pedido."; msg.className = "text-red-600 mt-2 text-center font-bold text-sm";
+            } finally {
+                btn.disabled = false; btn.classList.remove('opacity-50');
+            }
+        }
+    </script>
+</body>
+</html>

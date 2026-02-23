@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="ecc.svg">
+    <title>ECC Natal - Administração Paroquial</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pocketbase/0.21.1/pocketbase.umd.min.js"></script>
+    <style>
+        .aba-ativa { border-bottom: 4px solid #4f46e5; color: #4f46e5; font-weight: bold; }
+        .aba-inativa { color: #6b7280; font-weight: normal; }
+        .aba-inativa:hover { color: #4f46e5; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-100 via-blue-50 to-indigo-100 font-sans text-gray-800 min-h-screen flex flex-col">
+
+    <header class="bg-white shadow-md w-full z-10">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                <img src="ecc.svg" alt="Logo ECC" class="h-12 w-auto">
+                <div>
+                    <h1 class="text-xl font-bold text-indigo-800 hidden sm:block">ECC Natal</h1>
+                    <p class="text-xs text-gray-500 hidden sm:block">Painel de Administração</p>
+                </div>
+            </div>
+
+            <div id="menu-usuario" class="hidden relative">
+                <button onclick="toggleMenu()" class="flex items-center space-x-2 text-gray-700 hover:text-indigo-600 font-medium bg-gray-50 px-3 py-2 rounded border transition">
+                    <span id="header-nome-usuario" class="max-w-[150px] truncate font-bold">Admin</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </button>
+                <div id="dropdown-menu" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg border border-gray-100 z-50 overflow-hidden">
+                    <button onclick="abrirPerfil()" class="w-full text-left block px-4 py-3 text-sm text-gray-700 hover:bg-gray-100 font-semibold">⚙️ Meus Dados</button>
+                    <button onclick="sair()" class="w-full text-left block px-4 py-3 text-sm text-red-600 hover:bg-red-50 border-t font-semibold">🚪 Sair do Sistema</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow w-full max-w-7xl mx-auto p-4 md:p-8 flex flex-col items-center justify-center">
+        
+        <div id="seccao-login" class="bg-white p-8 rounded-lg shadow-lg w-full max-w-md border-t-4 border-indigo-600">
+            <h2 class="text-2xl font-bold mb-2 text-center text-indigo-800">Acesso Restrito</h2>
+            <p class="text-center text-gray-500 text-sm mb-6">Área exclusiva para Administradores</p>
+            
+            <form onsubmit="fazerLogin(event)">
+                <input type="email" id="admin-email" placeholder="E-mail do Administrador" class="border p-3 rounded w-full mb-4 bg-gray-50 focus:bg-white" required>
+                <input type="password" id="admin-senha" placeholder="Palavra-passe" class="border p-3 rounded w-full mb-4 bg-gray-50 focus:bg-white" required>
+                <button type="submit" class="w-full bg-indigo-600 text-white font-bold px-4 py-3 rounded hover:bg-indigo-700 shadow-md transition">
+                    Entrar no Painel
+                </button>
+            </form>
+            <p id="mensagem-login" class="text-center mt-4"></p>
+        </div>
+
+        <div id="dashboard" class="hidden bg-white w-full rounded-lg shadow-md overflow-hidden border border-gray-200">
+            
+            <div class="bg-gray-50 border-b border-gray-200 px-6 pt-6 overflow-x-auto">
+                <div class="flex space-x-6 min-w-max pb-1">
+                    <button onclick="mudarAba('aba-pendentes')" id="btn-aba-pendentes" class="aba-ativa pb-2 px-1 text-lg transition">Pendentes</button>
+                    <button onclick="mudarAba('aba-historico')" id="btn-aba-historico" class="aba-inativa pb-2 px-1 text-lg transition">Histórico</button>
+                    <button onclick="mudarAba('aba-cadastros')" id="btn-aba-cadastros" class="aba-inativa pb-2 px-1 text-lg transition">Paróquias e Casais</button>
+                    
+                    <button onclick="mudarAba('aba-exportacao')" id="btn-aba-exportacao" class="aba-inativa pb-2 px-1 text-lg transition text-green-700 border-l border-gray-300 pl-4">Exportar Dados</button>
+                    
+                    <button onclick="mudarAba('aba-admins')" id="btn-aba-admins" class="aba-inativa pb-2 px-1 text-lg transition border-l border-gray-300 pl-4">Administradores</button>
+                </div>
+            </div>
+
+            <div class="p-6">
+                <div id="aba-pendentes" class="conteudo-aba">
+                    <h2 class="text-xl font-bold mb-4 text-green-700">Aguardando Análise</h2>
+                    <div id="lista-pedidos" class="space-y-4"></div>
+                </div>
+
+                <div id="aba-historico" class="conteudo-aba hidden">
+                    <h2 class="text-xl font-bold mb-4 text-blue-700">Histórico de Transferências</h2>
+                    <div class="bg-gray-100 p-4 rounded-lg mb-6 grid grid-cols-1 md:grid-cols-4 gap-4 items-end border border-gray-200">
+                        <div>
+                            <label class="block text-sm font-bold text-gray-700">Paróquia Destino</label>
+                            <select id="filtro-paroquia" class="w-full border p-2 rounded mt-1 bg-white">
+                                <option value="">Todas as Paróquias</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-gray-700">Data Inicial</label>
+                            <input type="date" id="filtro-data-inicio" class="w-full border p-2 rounded mt-1">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-gray-700">Data Final</label>
+                            <input type="date" id="filtro-data-fim" class="w-full border p-2 rounded mt-1">
+                        </div>
+                        <button onclick="carregarHistorico()" class="bg-blue-600 text-white font-bold py-2 px-4 rounded hover:bg-blue-700 shadow">
+                            Pesquisar
+                        </button>
+                    </div>
+                    <div id="lista-historico" class="space-y-4"></div>
+                </div>
+
+                <div id="aba-cadastros" class="conteudo-aba hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div class="border-2 border-indigo-100 p-6 rounded-lg bg-indigo-50/30">
+                            <h3 class="text-lg font-bold mb-4 text-indigo-700 border-b border-indigo-200 pb-2">Gerenciar Paróquias</h3>
+                            <form id="form-paroquia" onsubmit="salvarParoquia(event)" class="mb-6 bg-white p-4 rounded border shadow-sm">
+                                <label class="block mb-2 text-sm font-bold">Nome da Paróquia <input type="text" id="cad-par-nome" required class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                                <label class="block mb-2 text-sm font-bold">Cidade <input type="text" id="cad-par-cidade" class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                                <label class="block mb-2 text-sm font-bold">CEP <input type="text" id="cad-par-cep" class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>                               
+                                <button type="submit" class="mt-2 bg-indigo-600 text-white px-4 py-2 rounded font-bold hover:bg-indigo-700 w-full text-sm shadow">Adicionar Paróquia</button>
+                                <p id="msg-paroquia" class="mt-2 text-center text-sm font-bold"></p>
+                            </form>
+                            <h4 class="font-bold text-gray-700 mb-2">Paróquias Cadastradas:</h4>
+                            <div id="lista-cad-paroquias" class="bg-white border rounded p-2 max-h-64 overflow-y-auto text-sm"></div>
+                        </div>
+
+                        <div class="border-2 border-green-100 p-6 rounded-lg bg-green-50/30">
+                            <h3 class="text-lg font-bold mb-4 text-green-700 border-b border-green-200 pb-2">Gerenciar Casais</h3>
+                            <form id="form-casal" onsubmit="salvarCasal(event)" class="mb-6 bg-white p-4 rounded border shadow-sm">
+                                <label class="block mb-2 text-sm font-bold">Nome do Casal <input type="text" id="cad-casal-nome" required placeholder="Ex: João e Maria" class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                                <label class="block mb-2 text-sm font-bold">E-mail de Login <input type="email" id="cad-casal-email" required class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                                <label class="block mb-2 text-sm font-bold">Senha (mín. 8 chars) <input type="password" id="cad-casal-senha" required class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                                <label class="block mb-2 text-sm font-bold">Paróquia Atual 
+                                    <select id="cad-casal-paroquia" required class="w-full border p-2 rounded mt-1 bg-white font-normal"></select>
+                                </label>
+                                <button type="submit" class="mt-2 bg-green-600 text-white px-4 py-2 rounded font-bold hover:bg-green-700 w-full text-sm shadow">Adicionar Casal</button>
+                                <p id="msg-casal" class="mt-2 text-center text-sm font-bold"></p>
+                            </form>
+                            <h4 class="font-bold text-gray-700 mb-2">Casais Cadastrados:</h4>
+                            <div id="lista-cad-casais" class="bg-white border rounded p-2 max-h-64 overflow-y-auto text-sm"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="aba-exportacao" class="conteudo-aba hidden">
+                    <div class="max-w-4xl mx-auto border-2 border-green-100 p-6 md:p-10 rounded-lg bg-green-50/30 text-center">
+                        <h3 class="text-2xl font-bold mb-2 text-green-800">Exportação de Relatórios (Excel/CSV)</h3>
+                        <p class="text-gray-600 mb-8">Baixe os dados do sistema para o seu computador. Os arquivos gerados podem ser abertos no Microsoft Excel, Google Sheets ou qualquer editor de planilhas.</p>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            
+                            <div class="bg-white p-6 rounded-lg shadow border border-gray-100 flex flex-col items-center">
+                                <span class="text-4xl mb-3">👫</span>
+                                <h4 class="font-bold text-lg mb-1">Lista de Casais</h4>
+                                <p class="text-xs text-gray-500 mb-4 text-center">Exporta nome, e-mail e paróquia de vínculo de todos os casais cadastrados.</p>
+                                <button onclick="exportarCasaisCSV()" class="mt-auto bg-green-600 text-white font-bold py-2 px-4 rounded hover:bg-green-700 w-full shadow transition">Baixar CSV</button>
+                            </div>
+
+                            <div class="bg-white p-6 rounded-lg shadow border border-gray-100 flex flex-col items-center">
+                                <span class="text-4xl mb-3">⛪</span>
+                                <h4 class="font-bold text-lg mb-1">Paróquias</h4>
+                                <p class="text-xs text-gray-500 mb-4 text-center">Exporta os dados (Nome, Cidade e CEP) de todos os setores registrados.</p>
+                                <button onclick="exportarParoquiasCSV()" class="mt-auto bg-indigo-600 text-white font-bold py-2 px-4 rounded hover:bg-indigo-700 w-full shadow transition">Baixar CSV</button>
+                            </div>
+
+                            <div class="bg-white p-6 rounded-lg shadow border border-gray-100 flex flex-col items-center">
+                                <span class="text-4xl mb-3">📑</span>
+                                <h4 class="font-bold text-lg mb-1">Histórico de Pedidos</h4>
+                                <p class="text-xs text-gray-500 mb-4 text-center">Exporta detalhes de todas as transferências com datas de criação, atualização e status final.</p>
+                                <button onclick="exportarHistoricoCSV()" class="mt-auto bg-blue-600 text-white font-bold py-2 px-4 rounded hover:bg-blue-700 w-full shadow transition">Baixar CSV</button>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+
+                <div id="aba-admins" class="conteudo-aba hidden">
+                    <div class="max-w-3xl mx-auto border-2 border-red-100 p-6 rounded-lg bg-red-50/30">
+                        <h3 class="text-lg font-bold mb-4 text-red-700 border-b border-red-200 pb-2">Gerenciar Administradores do Sistema</h3>
+                        <p class="text-sm text-gray-600 mb-4">Administradores têm acesso total a este painel. Use com responsabilidade.</p>
+                        
+                        <form id="form-admin" onsubmit="salvarAdmin(event)" class="mb-6 bg-white p-4 rounded border shadow-sm flex flex-col md:flex-row gap-4 items-end">
+                            <div class="flex-1 w-full">
+                                <label class="block text-sm font-bold">E-mail do Novo Admin <input type="email" id="cad-admin-email" required class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                            </div>
+                            <div class="flex-1 w-full">
+                                <label class="block text-sm font-bold">Senha (mín. 10 chars) <input type="password" id="cad-admin-senha" required class="w-full border p-2 rounded mt-1 font-normal bg-gray-50"></label>
+                            </div>
+                            <button type="submit" class="bg-red-600 text-white px-6 py-2 rounded font-bold hover:bg-red-700 w-full md:w-auto h-11 shadow">Criar Admin</button>
+                        </form>
+                        <p id="msg-admin" class="mt-2 text-center text-sm font-bold"></p>
+
+                        <h4 class="font-bold text-gray-700 mb-2 mt-6">Administradores Atuais:</h4>
+                        <div id="lista-cad-admins" class="bg-white border rounded p-2 text-sm"></div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-gray-800 text-gray-300 w-full py-6 mt-auto border-t-4 border-indigo-800">
+        <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center text-center md:text-left">
+            <div class="mb-4 md:mb-0">
+                <p class="font-bold text-white">Equipe de Casais com Cristo (ECC)</p>
+                <p class="text-sm">Arquidiocese de Natal - Painel Administrativo</p>
+            </div>
+            <div class="text-sm">
+                <p>📞 Contato: (84) 99999-9999</p>
+                <p>✉️ E-mail: admin@eccnatal.com.br</p>
+            </div>
+        </div>
+        <div class="text-center text-xs mt-6 text-gray-500">
+            &copy; 2026 Sistema de Transferências Paroquiais. Acesso Restrito.
+        </div>
+    </footer>
+
+    <div id="modal-perfil" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm overflow-hidden">
+            <div class="bg-indigo-700 px-4 py-3 flex justify-between items-center">
+                <h3 class="text-white font-bold">Perfil Administrativo</h3>
+                <button onclick="fecharPerfil()" class="text-white hover:text-gray-200 font-bold text-xl">&times;</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <p class="text-xs text-gray-500 font-bold uppercase">Nível de Acesso</p>
+                    <p class="text-indigo-600 font-bold bg-indigo-50 inline-block px-2 py-1 rounded mt-1">Super Administrador</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-500 font-bold uppercase">E-mail de Acesso</p>
+                    <p id="perfil-email" class="text-gray-800 font-semibold text-lg">-</p>
+                </div>
+            </div>
+            <div class="bg-gray-50 px-4 py-3 text-right">
+                <button onclick="fecharPerfil()" class="bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold hover:bg-gray-400">Fechar</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        const pb = new PocketBase('https://SEU_POCKETBASE_AQUI); 
+
+        function toggleMenu() { document.getElementById('dropdown-menu').classList.toggle('hidden'); }
+        function abrirPerfil() {
+            toggleMenu();
+            document.getElementById('modal-perfil').classList.remove('hidden');
+            document.getElementById('perfil-email').innerText = pb.authStore.model.email;
+        }
+        function fecharPerfil() { document.getElementById('modal-perfil').classList.add('hidden'); }
+
+        function verificarSessaoAdmin() {
+            if (pb.authStore.isValid && pb.authStore.model && (!pb.authStore.model.role || pb.authStore.model.role !== 'casal')) {
+                document.getElementById('seccao-login').classList.add('hidden');
+                document.getElementById('dashboard').classList.remove('hidden');
+                document.getElementById('menu-usuario').classList.remove('hidden');
+                carregarPedidosPendentes();
+                preencherListasDeCadastros(); 
+                carregarListaAdmins();        
+            } else {
+                document.getElementById('seccao-login').classList.remove('hidden');
+                document.getElementById('dashboard').classList.add('hidden');
+                document.getElementById('menu-usuario').classList.add('hidden');
+            }
+        }
+        verificarSessaoAdmin(); 
+
+        async function fazerLogin(evento) {
+            evento.preventDefault();
+            const email = document.getElementById('admin-email').value;
+            const senha = document.getElementById('admin-senha').value;
+            const msg = document.getElementById('mensagem-login');
+            msg.innerText = "A autenticar..."; msg.className = "text-blue-500 mt-4 text-center font-bold text-sm";
+            try {
+                try { await pb.admins.authWithPassword(email, senha); } 
+                catch (e) { await pb.collection('_superusers').authWithPassword(email, senha); }
+                msg.innerText = "";
+                verificarSessaoAdmin();
+            } catch (erro) {
+                msg.innerText = "Erro ao entrar. Credenciais inválidas."; msg.className = "text-red-500 mt-4 font-bold text-center text-sm";
+            }
+        }
+
+        function sair() { pb.authStore.clear(); document.getElementById('dropdown-menu').classList.add('hidden'); verificarSessaoAdmin(); }
+
+        function mudarAba(idAbaDesejada) {
+            document.querySelectorAll('.conteudo-aba').forEach(aba => aba.classList.add('hidden'));
+            document.querySelectorAll('button[id^="btn-aba-"]').forEach(btn => {
+                let extraClass = btn.id === 'btn-aba-exportacao' ? 'text-green-700 border-l border-gray-300 pl-4 ' : '';
+                if(btn.id === 'btn-aba-admins') extraClass = 'border-l border-gray-300 pl-4 ';
+                btn.className = `aba-inativa pb-2 px-1 text-lg whitespace-nowrap transition ${extraClass}`;
+            });
+            document.getElementById(idAbaDesejada).classList.remove('hidden');
+            
+            let classesAtivas = "aba-ativa pb-2 px-1 text-lg whitespace-nowrap";
+            if(idAbaDesejada === 'aba-exportacao') classesAtivas += " text-green-700 border-l border-gray-300 pl-4";
+            if(idAbaDesejada === 'aba-admins') classesAtivas += " border-l border-gray-300 pl-4";
+            document.getElementById('btn-' + idAbaDesejada).className = classesAtivas;
+
+            if(idAbaDesejada === 'aba-historico') carregarHistorico();
+            if(idAbaDesejada === 'aba-cadastros') preencherListasDeCadastros();
+            if(idAbaDesejada === 'aba-admins') carregarListaAdmins();
+        }
+
+        async function excluirRegistro(colecao, id, nome) {
+            if(!confirm(`⚠️ Tem certeza que deseja excluir '${nome}'?\n\nEsta ação não pode ser desfeita.`)) return;
+            try {
+                if (colecao === 'admins') {
+                    try { await pb.admins.delete(id); } catch(e) { await pb.collection('_superusers').delete(id); }
+                } else { await pb.collection(colecao).delete(id); }
+                alert("✅ Excluído com sucesso!");
+                if (colecao === 'admins') carregarListaAdmins(); else preencherListasDeCadastros();
+            } catch (erro) { alert("❌ Erro ao excluir. Exclua as requisições vinculadas no histórico primeiro."); }
+        }
+
+        // ==========================================
+        // LÓGICA DE EXPORTAÇÃO (CSV)
+        // ==========================================
+        
+        // Função auxiliar que força o download do arquivo no navegador
+        function baixarArquivoCSV(nomeDoArquivo, conteudoCSV) {
+            // O \uFEFF força o Excel a entender os acentos em Português (UTF-8)
+            const blob = new Blob(["\uFEFF" + conteudoCSV], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", nomeDoArquivo);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        async function exportarCasaisCSV() {
+            try {
+                const casais = await pb.collection('users').getFullList({ filter: 'role="casal"', expand: 'paroquia_atual', sort: 'nome_casal' });
+                let csv = "Nome do Casal,E-mail de Contato,Paróquia Atual\n";
+                
+                casais.forEach(c => {
+                    const paroquia = c.expand?.paroquia_atual?.nome || "Sem vínculo";
+                    // Envolvemos os campos em aspas para o Excel não quebrar se houver vírgula no nome
+                    csv += `"${c.nome_casal}","${c.email}","${paroquia}"\n`;
+                });
+                
+                baixarArquivoCSV("Relatorio_Casais.csv", csv);
+            } catch (erro) { alert("Erro ao exportar casais."); console.error(erro); }
+        }
+
+        async function exportarParoquiasCSV() {
+            try {
+                const paroquias = await pb.collection('paroquias').getFullList({ sort: 'nome' });
+                let csv = "Nome da Paróquia,Cidade,CEP\n";
+                
+                paroquias.forEach(p => {
+                    csv += `"${p.nome}","${p.cidade}","${p.cep}"\n`;
+                });
+                
+                baixarArquivoCSV("Relatorio_Paroquias.csv", csv);
+            } catch (erro) { alert("Erro ao exportar paróquias."); console.error(erro); }
+        }
+
+        async function exportarHistoricoCSV() {
+            try {
+                const registos = await pb.collection('requisicoes').getFullList({ expand: 'casal_id.paroquia_atual, paroquia_destino', sort: '-created' });
+                let csv = "Nome do Casal,Paróquia de Origem,Paróquia de Destino,Data da Solicitação,Data da Decisão (Atualização),Status Atual\n";
+                
+                registos.forEach(pedido => {
+                    const nomeCasal = pedido.expand?.casal_id?.nome_casal || "Excluído";
+                    const nomeOrigem = pedido.expand?.casal_id?.expand?.paroquia_atual?.nome || "Sem Vínculo";
+                    const nomeDestino = pedido.expand?.paroquia_destino?.nome || "Excluída";
+                    
+                    const dataSolicitacao = new Date(pedido.created).toLocaleString('pt-BR');
+                    const dataAtualizacao = new Date(pedido.updated).toLocaleString('pt-BR');
+                    
+                    csv += `"${nomeCasal}","${nomeOrigem}","${nomeDestino}","${dataSolicitacao}","${dataAtualizacao}","${pedido.status}"\n`;
+                });
+                
+                baixarArquivoCSV("Historico_Transferencias.csv", csv);
+            } catch (erro) { alert("Erro ao exportar histórico."); console.error(erro); }
+        }
+
+        // ==========================================
+        // RESTANTE DAS LÓGICAS (Já existentes)
+        // ==========================================
+        async function carregarPedidosPendentes() {
+            const lista = document.getElementById('lista-pedidos');
+            lista.innerHTML = "<p>Buscando requisições...</p>";
+            try {
+                const registos = await pb.collection('requisicoes').getFullList({ filter: 'status = "Pendente"', expand: 'casal_id.paroquia_atual, paroquia_destino', sort: '-created' });
+                lista.innerHTML = ""; 
+                if (registos.length === 0) { lista.innerHTML = "<p class='text-gray-500'>Nenhum pedido pendente.</p>"; return; }
+                registos.forEach(pedido => {
+                    const nomeCasal = pedido.expand?.casal_id?.nome_casal || "Desconhecido";
+                    const nomeParoquiaDestino = pedido.expand?.paroquia_destino?.nome || "Desconhecida";
+                    const nomeParoquiaOrigem = pedido.expand?.casal_id?.expand?.paroquia_atual?.nome || "Sem Paróquia";
+                    let linkDoc = "Sem anexo";
+                    if (pedido.documentos) linkDoc = `<a href="${pb.baseUrl}/api/files/requisicoes/${pedido.id}/${pedido.documentos}" target="_blank" class="text-indigo-600 underline font-bold">Ver Anexo</a>`;
+
+                    lista.innerHTML += `
+                        <div class="border-2 border-gray-200 p-4 rounded bg-white flex justify-between items-center shadow-sm">
+                            <div>
+                                <p class="font-bold text-lg text-gray-800">Casal: ${nomeCasal}</p>
+                                <p class="text-sm mt-1">Saindo de: <span class="font-semibold text-orange-600">${nomeParoquiaOrigem}</span></p>
+                                <p class="text-sm mt-1">Indo para: <span class="font-bold text-indigo-600">${nomeParoquiaDestino}</span></p>
+                                <p class="text-sm italic text-gray-600 mt-2 bg-gray-50 p-2 border rounded inline-block">Motivo: ${pedido.justificativa}</p>
+                                <p class="text-sm mt-2">${linkDoc}</p>
+                            </div>
+                            <div class="flex flex-col space-y-2 ml-4">
+                                <button onclick="alterarStatus('${pedido.id}', 'Aprovada', '${pedido.casal_id}', '${pedido.paroquia_destino}')" class="bg-green-500 text-white font-bold px-5 py-2 rounded shadow hover:bg-green-600">Aprovar</button>
+                                <button onclick="alterarStatus('${pedido.id}', 'Negada')" class="bg-red-500 text-white font-bold px-5 py-2 rounded shadow hover:bg-red-600">Rejeitar</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        async function alterarStatus(idPedido, novoStatus, idCasal = null, idParoquia = null) {
+            let textoPadrao = novoStatus === 'Aprovada' ? "Sejam bem-vindos à nova paróquia!" : "Não foi possível aprovar no momento. Fale com a administração.";
+            const recado = prompt(`Confirmar que a requisição foi ${novoStatus.toUpperCase()}?\nDigite um recado para o casal:`, textoPadrao);
+            if (recado === null) return;
+            try {
+                await pb.collection('requisicoes').update(idPedido, { status: novoStatus, mensagem_admin: recado });
+                if (novoStatus === 'Aprovada') { await pb.collection('users').update(idCasal, { paroquia_atual: idParoquia }); }
+                alert(`✅ Requisição ${novoStatus}!`);
+                carregarPedidosPendentes();
+            } catch (e) { alert("❌ Erro ao processar."); console.error(e); }
+        }
+
+        async function carregarHistorico() {
+            const lista = document.getElementById('lista-historico');
+            lista.innerHTML = "<p>Pesquisando no banco de dados...</p>";
+            const paroquiaFiltro = document.getElementById('filtro-paroquia').value;
+            const dataInicio = document.getElementById('filtro-data-inicio').value;
+            const dataFim = document.getElementById('filtro-data-fim').value;
+            let regra = 'status != "Pendente"';
+            if (paroquiaFiltro) regra += ` && paroquia_destino = "${paroquiaFiltro}"`;
+            if (dataInicio) regra += ` && created >= "${dataInicio} 00:00:00"`;
+            if (dataFim) regra += ` && created <= "${dataFim} 23:59:59"`;
+            try {
+                const registos = await pb.collection('requisicoes').getFullList({ filter: regra, expand: 'casal_id.paroquia_atual, paroquia_destino', sort: '-created' });
+                lista.innerHTML = ""; 
+                if (registos.length === 0) { lista.innerHTML = "<p class='text-gray-500'>Nenhum registro encontrado.</p>"; return; }
+                registos.forEach(pedido => {
+                    const nomeCasal = pedido.expand?.casal_id?.nome_casal || "Excluído";
+                    const nomeDestino = pedido.expand?.paroquia_destino?.nome || "Excluída";
+                    const nomeOrigem = pedido.expand?.casal_id?.expand?.paroquia_atual?.nome || "Sem Paróquia";
+                    const corStatus = pedido.status === 'Aprovada' ? 'text-green-600 bg-green-100 border-green-200' : 'text-red-600 bg-red-100 border-red-200';
+                    lista.innerHTML += `
+                        <div class="border border-gray-200 p-4 rounded bg-white shadow-sm flex justify-between items-center mb-3">
+                            <div>
+                                <p class="font-bold text-lg text-gray-800">${nomeCasal}</p>
+                                <p class="text-sm text-gray-600 mt-1">Transferência: <span class="line-through text-gray-400">${nomeOrigem}</span> &rarr; <span class="font-bold text-indigo-700">${nomeDestino}</span></p>
+                                <p class="text-xs text-gray-500 mt-1">Data: ${new Date(pedido.created).toLocaleDateString('pt-BR')}</p>
+                            </div>
+                            <div class="text-right"><span class="font-bold px-3 py-1 rounded border ${corStatus}">${pedido.status.toUpperCase()}</span></div>
+                        </div>
+                    `;
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        async function preencherListasDeCadastros() {
+            try {
+                const paroquias = await pb.collection('paroquias').getFullList({ sort: 'nome' });
+                const selectFiltro = document.getElementById('filtro-paroquia');
+                const selectCadastroCasal = document.getElementById('cad-casal-paroquia');
+                let htmlOpcoes = '<option value="">Selecione...</option>';
+                paroquias.forEach(p => htmlOpcoes += `<option value="${p.id}">${p.nome}</option>`);
+                selectFiltro.innerHTML = '<option value="">Todas as Paróquias</option>' + htmlOpcoes.replace('<option value="">Selecione...</option>', '');
+                selectCadastroCasal.innerHTML = htmlOpcoes;
+
+                const listaPar = document.getElementById('lista-cad-paroquias');
+                listaPar.innerHTML = paroquias.map(p => `
+                    <div class="flex justify-between items-center border-b py-2 hover:bg-gray-50 px-2">
+                        <span class="font-medium text-gray-700">${p.nome}</span> 
+                        <button onclick="excluirRegistro('paroquias', '${p.id}', '${p.nome}')" class="text-red-500 hover:text-red-700 font-bold px-2">Excluir</button>
+                    </div>`).join('');
+
+                const casais = await pb.collection('users').getFullList({ filter: 'role="casal"', expand: 'paroquia_atual', sort: 'nome_casal' });
+                const listaCasais = document.getElementById('lista-cad-casais');
+                listaCasais.innerHTML = casais.map(c => {
+                    const parAtual = c.expand?.paroquia_atual?.nome || "Sem Paróquia";
+                    return `
+                    <div class="flex justify-between items-center border-b py-2 hover:bg-gray-50 px-2">
+                        <div><span class="font-medium text-gray-700">${c.nome_casal}</span><span class="text-xs text-gray-500 ml-2">(${parAtual})</span></div>
+                        <button onclick="excluirRegistro('users', '${c.id}', '${c.nome_casal}')" class="text-red-500 hover:text-red-700 font-bold px-2">Excluir</button>
+                    </div>`;
+                }).join('');
+            } catch (e) { console.error("Erro ao atualizar listas", e); }
+        }
+
+        async function salvarParoquia(evento) {
+            evento.preventDefault();
+            const msg = document.getElementById('msg-paroquia');
+            msg.innerText = "Salvando..."; msg.className = "text-blue-500 mt-2 text-center";
+            try {
+                await pb.collection('paroquias').create({ nome: document.getElementById('cad-par-nome').value, cidade: document.getElementById('cad-par-cidade').value, cep: document.getElementById('cad-par-cep').value });
+                msg.innerText = "Salvo com sucesso!"; msg.className = "text-green-600 mt-2 text-center";
+                document.getElementById('form-paroquia').reset(); preencherListasDeCadastros(); 
+            } catch (e) { msg.innerText = "Erro ao salvar."; msg.className = "text-red-600 mt-2 text-center"; }
+        }
+
+        async function salvarCasal(evento) {
+            evento.preventDefault();
+            const msg = document.getElementById('msg-casal');
+            msg.innerText = "Salvando..."; msg.className = "text-blue-500 mt-2 text-center";
+            try {
+                const senha = document.getElementById('cad-casal-senha').value;
+                await pb.collection('users').create({
+                    nome_casal: document.getElementById('cad-casal-nome').value, email: document.getElementById('cad-casal-email').value,
+                    password: senha, passwordConfirm: senha, role: 'casal', paroquia_atual: document.getElementById('cad-casal-paroquia').value
+                });
+                msg.innerText = "Cadastrado com sucesso!"; msg.className = "text-green-600 mt-2 text-center";
+                document.getElementById('form-casal').reset(); preencherListasDeCadastros();
+            } catch (e) { msg.innerText = "Erro. Verifique se o e-mail já existe ou se a senha tem 8 caracteres."; msg.className = "text-red-600 mt-2 text-center text-xs"; }
+        }
+
+        async function carregarListaAdmins() {
+            try {
+                let admins = [];
+                try { admins = await pb.admins.getFullList(); } catch (e) { admins = await pb.collection('_superusers').getFullList(); }
+                const divAdmins = document.getElementById('lista-cad-admins');
+                divAdmins.innerHTML = admins.map(a => `
+                    <div class="flex justify-between items-center border-b py-3 hover:bg-gray-50 px-2">
+                        <span class="font-medium text-gray-800 text-base">${a.email}</span> 
+                        <button onclick="excluirRegistro('admins', '${a.id}', '${a.email}')" class="text-red-500 hover:text-red-700 font-bold px-3 py-1 border border-red-200 rounded">Excluir Acesso</button>
+                    </div>`).join('');
+            } catch (e) { console.error("Erro ao carregar admins", e); }
+        }
+
+        async function salvarAdmin(evento) {
+            evento.preventDefault();
+            const msg = document.getElementById('msg-admin');
+            msg.innerText = "Salvando..."; msg.className = "text-blue-500 mt-2 text-center";
+            const email = document.getElementById('cad-admin-email').value;
+            const senha = document.getElementById('cad-admin-senha').value;
+            try {
+                try { await pb.admins.create({ email: email, password: senha, passwordConfirm: senha }); } 
+                catch (e1) { await pb.collection('_superusers').create({ email: email, password: senha, passwordConfirm: senha }); }
+                msg.innerText = "Administrador criado com sucesso!"; msg.className = "text-green-600 mt-2 text-center";
+                document.getElementById('form-admin').reset(); carregarListaAdmins();
+            } catch (e) { msg.innerText = "Erro ao cadastrar. Senha mínima 10 chars, email único."; msg.className = "text-red-600 mt-2 text-center text-xs"; }
+        }
+    </script>
+</body>
+</html>
